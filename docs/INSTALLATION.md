@@ -1,7 +1,8 @@
 # Installation
 
-Puppy Core supports Godot 4 and later. Add the complete repository to the project,
-then enable only the services the game uses.
+Puppy Core requires Godot 4.5 or later. Its GDScript APIs use abstract classes and
+methods introduced in Godot 4.5. Add the complete repository to the project, then
+enable only the services the game uses.
 
 ## Add the files
 

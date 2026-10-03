@@ -1,6 +1,6 @@
 # Puppy Core
 
-Puppy Core is a small collection of reusable Godot 4+ services and gameplay
+Puppy Core is a small collection of reusable Godot 4.5+ services and gameplay
 components. Every autoload is optional. Projects choose the services they need and
 keep game-specific rules in their own source tree.
 

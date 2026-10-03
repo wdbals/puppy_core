@@ -2,8 +2,9 @@
 
 `SaveManager` stores independent sections in `user://saves/<slot>.cfg`. Each section
 is represented by a `SaveModule` that captures, validates, and restores one part of
-game state. Its three required methods provide error-reporting defaults so the API
-also works on Godot versions before abstract GDScript classes were introduced.
+game state. `SaveModule` is abstract: it cannot be instantiated directly, and each
+concrete module must implement its three required methods. This contract uses
+GDScript abstract classes and methods, available since Godot 4.5.
 
 ## Define a module
 
