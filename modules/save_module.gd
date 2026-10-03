@@ -1,21 +1,19 @@
+@abstract
 class_name SaveModule
 ## Base class for one independently serialized section of a save file.
 extends RefCounted
 
 ## Returns the module's stable, unique section name.
-func get_module_name() -> String:
-	push_error("SaveModule.get_module_name() must be overridden")
-	return ""
+@abstract
+func get_module_name() -> String
 
 ## Captures serializable module data.
-func capture_snapshot() -> Dictionary:
-	push_error("SaveModule.capture_snapshot() must be overridden")
-	return {}
+@abstract
+func capture_snapshot() -> Dictionary
 
 ## Restores module data and returns a Godot Error code.
-func restore_snapshot(_data: Dictionary) -> Error:
-	push_error("SaveModule.restore_snapshot() must be overridden")
-	return ERR_METHOD_NOT_FOUND
+@abstract
+func restore_snapshot(_data: Dictionary) -> Error
 
 # Hooks
 
