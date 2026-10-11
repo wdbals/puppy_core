@@ -212,6 +212,13 @@ InputManager.rebind_action("jump", new_event)
 Assign `PuppyInputConfig` to customize input buffer time, fallback deadzone, mouse
 sensitivity, and whether rebinding is allowed.
 
+## HSliderTouch
+
+`HSliderTouch` is an `HSlider` that updates its value when a finger presses or
+drags across it. It accepts one active touch at a time and keeps the standard
+slider range and value signals, so it can replace an `HSlider` in touch-friendly
+settings screens. Find it at `res://puppy_core/components/ui/h_slider_touch.gd`.
+
 ## VideoManager
 
 ```gdscript

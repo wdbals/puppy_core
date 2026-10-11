@@ -39,6 +39,7 @@ puppy_core/
     camera/
     combat/       # 2D and 3D hitboxes and hurtboxes
     movement/
+    ui/           # Touch-enabled UI controls
   config/
     audio_config.gd
     input_config.gd
@@ -125,6 +126,12 @@ func _on_damaged(hit: HitData) -> void:
 	velocity += hit.knockback
 	print("Damage: ", hit.damage)
 ```
+
+Use `HSliderTouch` in place of `HSlider` in a settings scene when the slider
+should respond to touch drags.
+
+The control preserves the normal `HSlider` value range and signals. It captures
+one active touch at a time and maps its horizontal position across the slider.
 
 ## Design boundary
 
