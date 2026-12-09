@@ -7,14 +7,18 @@ extends Resource
 
 @export_group("Playback")
 @export_range(1, 64, 1) var sound_pool_size := 10
+## Maximum number of non-spatial players. The initial pool is clamped to this limit.
+@export_range(1, 128, 1) var sound_pool_limit := 32
 @export_range(0.0, 10.0, 0.05) var music_fade_duration := 1.0
 @export_range(0.0, 1.0, 0.01) var paused_master_volume := 0.45
 
 @export_group("Spatial 2D")
+@export_range(1, 128, 1) var spatial_2d_pool_limit := 16
 @export_range(0.0, 100000.0, 1.0) var default_2d_max_distance := 2000.0
 @export_range(0.0, 10.0, 0.05) var default_2d_attenuation := 1.0
 
 @export_group("Spatial 3D")
+@export_range(1, 128, 1) var spatial_3d_pool_limit := 16
 @export_range(0.0, 100000.0, 1.0) var default_3d_max_distance := 0.0
 @export_range(0.01, 1000.0, 0.01) var default_3d_unit_size := 10.0
 

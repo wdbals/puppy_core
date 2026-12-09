@@ -7,11 +7,22 @@ signal music_changed(music_name: String)
 signal music_stopped
 signal music_finished
 
+class MusicFade:
+	signal completed
+
+	var tween: Tween
+
+
 @export var config: PuppyAudioConfig
 
 var _current_music: AudioStreamPlayer
 var _sound_players: Array[AudioStreamPlayer] = []
-var _spatial_players: Array[Node] = []
+var _sound_2d_players: Array[AudioStreamPlayer2D] = []
+var _sound_3d_players: Array[AudioStreamPlayer3D] = []
+var _pending_sounds: Dictionary[Node, Callable] = {}
+var _music_fade: MusicFade
+var _music_request := 0
+var _music_change_pending := false
 var _pre_pause_volume := -1.0
 
 var current_music_name := "":
@@ -24,6 +35,10 @@ func _ready() -> void:
 	_ensure_config()
 	create_sound_pool()
 	setup_audio_buses()
+
+
+func _exit_tree() -> void:
+	_begin_music_request()
 
 
 ## Creates missing buses as a runtime fallback. Existing project buses keep their
@@ -55,7 +70,8 @@ func setup_audio_buses() -> void:
 ## Creates the initial pool used by non-spatial sound effects.
 func create_sound_pool() -> void:
 	_ensure_config()
-	for _index in maxi(config.sound_pool_size - _sound_players.size(), 0):
+	var target_size := mini(config.sound_pool_size, config.sound_pool_limit)
+	for _index in maxi(target_size - _sound_players.size(), 0):
 		_sound_players.append(_create_sound_player())
 
 
@@ -66,15 +82,27 @@ func play_music(
 ) -> void:
 	if not music_stream:
 		return
+	_ensure_config()
 	if fade_duration < 0.0:
 		fade_duration = config.music_fade_duration
-	if _current_music and _current_music.stream == music_stream and _current_music.playing:
+	var keep_current := (
+		_current_music != null
+		and _current_music.stream == music_stream
+		and _current_music.playing
+	)
+	if keep_current and not _music_change_pending:
 		return
 
-	if _current_music and fade_duration > 0.0:
-		await fade_out_music(fade_duration)
-	elif _current_music:
-		_current_music.stop()
+	var request := _begin_music_request()
+	if keep_current:
+		await _fade_music_to(0.0, fade_duration)
+		return
+	if _current_music and _current_music.playing and fade_duration > 0.0:
+		_music_change_pending = true
+		await _fade_music_to(-80.0, fade_duration)
+		if request != _music_request:
+			return
+		_music_change_pending = false
 
 	if not _current_music:
 		_current_music = AudioStreamPlayer.new()
@@ -84,58 +112,100 @@ func play_music(
 		add_child(_current_music)
 
 	_current_music.stream = music_stream
-	current_music_name = music_name
+	_current_music.volume_db = -80.0 if fade_duration > 0.0 else 0.0
 	_current_music.play()
-	if fade_duration > 0.0:
-		await fade_in_music(fade_duration)
+	current_music_name = music_name
+	if request == _music_request and fade_duration > 0.0:
+		await _fade_music_to(0.0, fade_duration)
 
 
 func stop_music(fade_duration: float = -1.0) -> void:
+	_ensure_config()
 	if fade_duration < 0.0:
 		fade_duration = config.music_fade_duration
+	var request := _begin_music_request()
 	if not _current_music:
 		return
 
-	if fade_duration > 0.0:
-		await fade_out_music(fade_duration)
+	if _current_music.playing and fade_duration > 0.0:
+		_music_change_pending = true
+		await _fade_music_to(-80.0, fade_duration)
+		if request != _music_request:
+			return
+	_music_change_pending = false
 	_current_music.stop()
 	current_music_name = ""
-	music_stopped.emit()
+	if request == _music_request:
+		music_stopped.emit()
 
 
 func fade_out_music(duration: float) -> void:
-	if not _current_music:
-		return
-	var tween := create_tween()
-	tween.tween_property(_current_music, "volume_db", -80.0, duration)
-	await tween.finished
+	_begin_music_request()
+	if _current_music:
+		await _fade_music_to(-80.0, duration)
 
 
 func fade_in_music(duration: float) -> void:
-	if not _current_music:
+	_begin_music_request()
+	if _current_music:
+		_current_music.volume_db = -80.0
+		await _fade_music_to(0.0, duration)
+
+
+func _begin_music_request() -> int:
+	_music_request += 1
+	_music_change_pending = false
+	if _music_fade:
+		var cancelled := _music_fade
+		_music_fade = null
+		cancelled.tween.kill()
+		cancelled.tween = null
+		# Resume callers once the replacement request has updated playback state.
+		_on_cancelled_fade.call_deferred(cancelled)
+	return _music_request
+
+
+func _fade_music_to(volume_db: float, duration: float) -> void:
+	if duration <= 0.0:
+		_current_music.volume_db = volume_db
 		return
-	_current_music.volume_db = -80.0
-	var tween := create_tween()
-	tween.tween_property(_current_music, "volume_db", 0.0, duration)
-	await tween.finished
+
+	var fade := MusicFade.new()
+	fade.tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_music_fade = fade
+	fade.tween.tween_property(_current_music, "volume_db", volume_db, duration)
+	fade.tween.finished.connect(_on_music_fade_finished.bind(fade), CONNECT_ONE_SHOT)
+	await fade.completed
 
 
-## Plays a non-spatial sound from the reusable player pool.
+func _on_music_fade_finished(fade: MusicFade) -> void:
+	_music_fade = null
+	fade.tween = null
+	fade.completed.emit()
+
+
+func _on_cancelled_fade(fade: MusicFade) -> void:
+	fade.completed.emit()
+
+
+## Plays a non-spatial sound from the reusable player pool. Returns null when full.
 func play_sound(
 	sound_stream: AudioStream,
 	bus: AudioEnums.BusName = AudioEnums.BusName.SFX
 ) -> AudioStreamPlayer:
 	if not sound_stream:
 		return null
-	var player := get_available_sound_player()
+	var player := get_available_sound_player(bus)
+	if not player:
+		return null
 	player.stream = sound_stream
 	player.bus = _get_bus_name_from_enum(bus)
-	player.play()
-	_emit_sound_played(sound_stream, bus)
+	_start_sound_player(player, bus)
 	return player
 
 
 ## Plays a one-shot sound at a world-space 2D position.
+## The returned pooled player is valid for this playback only. Returns null when full.
 func play_sound_2d(
 	sound_stream: AudioStream,
 	position: Vector2,
@@ -145,23 +215,29 @@ func play_sound_2d(
 ) -> AudioStreamPlayer2D:
 	if not sound_stream:
 		return null
-	var player := AudioStreamPlayer2D.new()
+	_ensure_config()
+	var player := _find_sound_player(
+		_sound_2d_players, bus, config.spatial_2d_pool_limit
+	) as AudioStreamPlayer2D
+	if not player:
+		if _sound_2d_players.size() >= config.spatial_2d_pool_limit:
+			return null
+		player = AudioStreamPlayer2D.new()
+		_register_sound_player(player, _sound_2d_players)
+		_sound_2d_players.append(player)
 	player.stream = sound_stream
 	player.bus = _get_bus_name_from_enum(bus)
 	player.max_distance = config.default_2d_max_distance \
 		if max_distance < 0.0 else max_distance
 	player.attenuation = config.default_2d_attenuation \
 		if attenuation < 0.0 else attenuation
-	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(player)
 	player.global_position = position
-	_register_spatial_player(player)
-	player.play()
-	_emit_sound_played(sound_stream, bus)
+	_start_sound_player(player, bus)
 	return player
 
 
 ## Plays a one-shot sound at a world-space 3D position.
+## The returned pooled player is valid for this playback only. Returns null when full.
 func play_sound_3d(
 	sound_stream: AudioStream,
 	position: Vector3,
@@ -171,41 +247,47 @@ func play_sound_3d(
 ) -> AudioStreamPlayer3D:
 	if not sound_stream:
 		return null
-	var player := AudioStreamPlayer3D.new()
+	_ensure_config()
+	var player := _find_sound_player(
+		_sound_3d_players, bus, config.spatial_3d_pool_limit
+	) as AudioStreamPlayer3D
+	if not player:
+		if _sound_3d_players.size() >= config.spatial_3d_pool_limit:
+			return null
+		player = AudioStreamPlayer3D.new()
+		_register_sound_player(player, _sound_3d_players)
+		_sound_3d_players.append(player)
 	player.stream = sound_stream
 	player.bus = _get_bus_name_from_enum(bus)
 	player.max_distance = config.default_3d_max_distance \
 		if max_distance < 0.0 else max_distance
 	player.unit_size = config.default_3d_unit_size \
 		if unit_size < 0.0 else unit_size
-	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(player)
 	player.global_position = position
-	_register_spatial_player(player)
-	player.play()
-	_emit_sound_played(sound_stream, bus)
+	_start_sound_player(player, bus)
 	return player
 
 
-func get_available_sound_player() -> AudioStreamPlayer:
-	for player in _sound_players:
-		if not player.playing:
-			return player
-	var player := _create_sound_player()
+func get_available_sound_player(
+	bus: AudioEnums.BusName = AudioEnums.BusName.SFX
+) -> AudioStreamPlayer:
+	_ensure_config()
+	var player := _find_sound_player(_sound_players, bus, config.sound_pool_limit) as AudioStreamPlayer
+	if player:
+		return player
+	if _sound_players.size() >= config.sound_pool_limit:
+		return null
+	player = _create_sound_player()
 	_sound_players.append(player)
 	return player
 
 
 func stop_all_sounds() -> void:
-	for player in _sound_players:
-		player.stop()
-		player.stream = null
-	for player in _spatial_players.duplicate():
-		if is_instance_valid(player):
-			player.stop()
-			player.queue_free()
-	_spatial_players.clear()
-	if _current_music:
+	var request := _begin_music_request()
+	for pool in [_sound_players, _sound_2d_players, _sound_3d_players]:
+		for player in pool:
+			_reset_sound_player(player)
+	if _current_music and request == _music_request:
 		_current_music.stop()
 		current_music_name = ""
 
@@ -287,12 +369,23 @@ func set_game_paused(paused: bool) -> void:
 			_pre_pause_volume = -1.0
 			set_bus_volume(AudioEnums.BusName.MASTER, restored_volume)
 
-	for player in _sound_players:
-		if player.playing and player.bus in ["SFX", "Voice"]:
-			player.stream_paused = paused
-	for player in _spatial_players:
-		if is_instance_valid(player) and player.bus in ["SFX", "Voice"]:
-			player.stream_paused = paused
+	for pool in [_sound_players, _sound_2d_players, _sound_3d_players]:
+		for player in pool:
+			if player.has_stream_playback() and player.bus in [&"SFX", &"Voice"]:
+				player.stream_paused = _pre_pause_volume >= 0.0
+				if _pre_pause_volume >= 0.0 and not player.stream_paused:
+					# Spatial playback can still be waiting for its first physics tick.
+					player.stop()
+					_pending_sounds[player] = player.play
+
+	for player in _pending_sounds.keys():
+		if _pre_pause_volume >= 0.0:
+			break
+		if _pending_sounds.has(player):
+			var resume := _pending_sounds[player]
+			_pending_sounds.erase(player)
+			if not player.is_queued_for_deletion() and player.stream:
+				resume.call()
 
 
 func get_current_music_name() -> String:
@@ -306,24 +399,57 @@ func is_music_playing() -> bool:
 func _create_sound_player() -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.bus = "SFX"
-	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	player.finished.connect(_on_sound_player_finished.bind(player))
-	add_child(player)
+	_register_sound_player(player, _sound_players)
 	return player
 
 
-func _register_spatial_player(player: Node) -> void:
-	_spatial_players.append(player)
-	player.finished.connect(_on_spatial_player_finished.bind(player))
+func _register_sound_player(player: Node, pool: Array) -> void:
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	player.finished.connect(_reset_sound_player.bind(player))
+	player.tree_exiting.connect(_remove_sound_player.bind(player, pool), CONNECT_ONE_SHOT)
+	add_child(player)
 
 
-func _on_sound_player_finished(player: AudioStreamPlayer) -> void:
+func _remove_sound_player(player: Node, pool: Array) -> void:
+	_reset_sound_player(player)
+	pool.erase(player)
+
+
+func _find_sound_player(pool: Array, bus: AudioEnums.BusName, limit: int) -> Node:
+	var gameplay_player: Node
+	for player in pool:
+		if player.is_queued_for_deletion():
+			continue
+		if not _pending_sounds.has(player) and not player.has_stream_playback():
+			if player.stream:
+				_reset_sound_player(player)
+			return player
+		if not gameplay_player and player.bus == &"SFX":
+			gameplay_player = player
+
+	# UI and voice can interrupt gameplay effects when every voice is in use.
+	if pool.size() >= limit and gameplay_player and bus in [
+		AudioEnums.BusName.UI, AudioEnums.BusName.VOICE
+	]:
+		_reset_sound_player(gameplay_player)
+		return gameplay_player
+	return null
+
+
+func _reset_sound_player(player: Node) -> void:
+	_pending_sounds.erase(player)
+	player.stop()
 	player.stream = null
+	player.volume_db = 0.0
+	player.pitch_scale = 1.0
 
 
-func _on_spatial_player_finished(player: Node) -> void:
-	_spatial_players.erase(player)
-	player.queue_free()
+func _start_sound_player(player: Node, bus: AudioEnums.BusName) -> void:
+	if _pre_pause_volume >= 0.0 and bus in [AudioEnums.BusName.SFX, AudioEnums.BusName.VOICE]:
+		_pending_sounds[player] = _start_sound_player.bind(player, bus)
+		return
+	player.play()
+	_emit_sound_played(player.stream, bus)
 
 
 func _on_music_finished() -> void:
