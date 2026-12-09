@@ -9,9 +9,10 @@ signal health_changed(health_left: float)
 
 var _current_health: float:
 	set(value):
+		var died_from_change := _current_health > 0.0 and value <= 0.0
 		_current_health = value
 		health_changed.emit(_current_health)
-		if _current_health <= 0.0:
+		if died_from_change:
 			died.emit()
 
 

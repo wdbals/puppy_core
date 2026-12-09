@@ -162,8 +162,14 @@ are applied when play resumes.
 
 ### Hitbox and HurtBox
 
-`Hitbox` builds a `HitData` object and calls `HurtBox.receive_hit()`. A hitbox can
-calculate knockback from its facing direction or radially away from itself:
+`Hitbox` builds a `HitData` object and calls `HurtBox.receive_hit()`.
+In `CONTACT`, a new target is hit on entry. The hitbox repeats damage to
+overlapping targets on a shared timer every `attack_cooldown` seconds while
+targets accept hits. The cooldown has a minimum of 0.001 seconds.
+In `MANUAL`, call `attack()` to hit overlapping targets. Dead hurtboxes reject hits.
+
+Both knockback direction modes ignore world-space Y by default. Enable
+`allow_vertical_knockback` to use the full direction in 2D or 3D.
 
 ```gdscript
 hitbox.knockback_direction = Hitbox.KnockbackDirection.AWAY_FROM_HITBOX
@@ -193,8 +199,8 @@ func _on_hit_delivered(target: HurtBox3D, hit: HitData3D) -> void:
 ```
 
 For `FACING_DIRECTION`, `Hitbox3D` uses the node's local forward direction
-(`-Z`). Configure each hitbox's collision mask to detect the opposing hurtbox
-layer, as with the 2D components.
+(`-Z`) as the basis for knockback. Configure each hitbox's collision mask to
+detect the opposing hurtbox layer.
 
 ## InputManager
 

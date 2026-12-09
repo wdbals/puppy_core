@@ -14,7 +14,7 @@ func _ready() -> void:
 
 
 func receive_hit(hit: HitData3D) -> bool:
-	if not health or not hit:
+	if not health or not hit or health.is_dead():
 		return false
 	health.take_damage(hit.damage)
 	damaged.emit(hit)

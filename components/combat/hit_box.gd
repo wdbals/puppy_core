@@ -18,9 +18,10 @@ enum KnockbackDirection {
 @export var damage_amount := 10.0
 @export var knockback_force := 0.0
 @export var knockback_direction: KnockbackDirection = KnockbackDirection.AWAY_FROM_HITBOX
+@export var allow_vertical_knockback := false
 @export var attack_cooldown := 0.5:
 	set(value):
-		attack_cooldown = maxf(value, 0.0)
+		attack_cooldown = maxf(value, 0.001)
 		if _timer:
 			_timer.wait_time = attack_cooldown
 
@@ -98,17 +99,24 @@ func _calculate_knockback(target: HurtBox) -> Vector2:
 	if is_zero_approx(knockback_force):
 		return Vector2.ZERO
 
-	var direction: Vector2
-	match knockback_direction:
-		KnockbackDirection.FACING_DIRECTION:
-			direction = global_transform.x.normalized()
-		KnockbackDirection.AWAY_FROM_HITBOX:
-			direction = global_position.direction_to(target.global_position)
-			if direction.is_zero_approx():
-				direction = global_transform.x.normalized()
+	var facing := global_transform.x
+	var direction := facing
+	if knockback_direction == KnockbackDirection.AWAY_FROM_HITBOX:
+		direction = target.global_position - global_position
 
-	return direction * knockback_force
+	if not allow_vertical_knockback:
+		direction.y = 0.0
+		facing.y = 0.0
+
+	if direction.is_zero_approx():
+		direction = facing
+	if direction.is_zero_approx():
+		direction = Vector2.RIGHT
+
+	return direction.normalized() * knockback_force
 
 
 func _on_cooldown_finished() -> void:
 	_hit_targets.clear()
+	if mode == HitboxMode.CONTACT and monitoring:
+		attack()
