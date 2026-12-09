@@ -15,14 +15,17 @@ class MusicFade:
 
 @export var config: PuppyAudioConfig
 
+const SILENT_MUSIC_GAIN := 0.0001
+
 var _current_music: AudioStreamPlayer
+var _outgoing_music: AudioStreamPlayer
 var _sound_players: Array[AudioStreamPlayer] = []
 var _sound_2d_players: Array[AudioStreamPlayer2D] = []
 var _sound_3d_players: Array[AudioStreamPlayer3D] = []
 var _pending_sounds: Dictionary[Node, Callable] = {}
 var _music_fade: MusicFade
 var _music_request := 0
-var _music_change_pending := false
+var _music_stop_pending := false
 var _pre_pause_volume := -1.0
 
 var current_music_name := "":
@@ -75,6 +78,7 @@ func create_sound_pool() -> void:
 		_sound_players.append(_create_sound_player())
 
 
+## Crossfades to the new track. A duration of zero switches immediately.
 func play_music(
 	music_stream: AudioStream,
 	music_name: String = "",
@@ -85,38 +89,25 @@ func play_music(
 	_ensure_config()
 	if fade_duration < 0.0:
 		fade_duration = config.music_fade_duration
-	var keep_current := (
-		_current_music != null
-		and _current_music.stream == music_stream
-		and _current_music.playing
-	)
-	if keep_current and not _music_change_pending:
+	var keep_current := _is_playing_music_stream(_current_music, music_stream)
+	if keep_current and not _music_stop_pending:
 		return
 
 	var request := _begin_music_request()
-	if keep_current:
-		await _fade_music_to(0.0, fade_duration)
-		return
-	if _current_music and _current_music.playing and fade_duration > 0.0:
-		_music_change_pending = true
-		await _fade_music_to(-80.0, fade_duration)
-		if request != _music_request:
-			return
-		_music_change_pending = false
+	if not keep_current:
+		_select_music_player(music_stream)
+		if not _is_playing_music_stream(_current_music, music_stream):
+			_current_music.stream = music_stream
+			_current_music.volume_linear = SILENT_MUSIC_GAIN if fade_duration > 0.0 else 1.0
+			_current_music.play()
 
-	if not _current_music:
-		_current_music = AudioStreamPlayer.new()
-		_current_music.bus = "Music"
-		_current_music.process_mode = Node.PROCESS_MODE_ALWAYS
-		_current_music.finished.connect(_on_music_finished)
-		add_child(_current_music)
-
-	_current_music.stream = music_stream
-	_current_music.volume_db = -80.0 if fade_duration > 0.0 else 0.0
-	_current_music.play()
-	current_music_name = music_name
+	if fade_duration <= 0.0:
+		_clear_music_player(_outgoing_music)
+		_current_music.volume_linear = 1.0
+	if not keep_current:
+		current_music_name = music_name
 	if request == _music_request and fade_duration > 0.0:
-		await _fade_music_to(0.0, fade_duration)
+		await _fade_to_current_music(request, fade_duration)
 
 
 func stop_music(fade_duration: float = -1.0) -> void:
@@ -127,34 +118,88 @@ func stop_music(fade_duration: float = -1.0) -> void:
 	if not _current_music:
 		return
 
-	if _current_music.playing and fade_duration > 0.0:
-		_music_change_pending = true
-		await _fade_music_to(-80.0, fade_duration)
+	if is_music_playing() and fade_duration > 0.0:
+		_music_stop_pending = true
+		await _fade_music_to(SILENT_MUSIC_GAIN, fade_duration)
 		if request != _music_request:
 			return
-	_music_change_pending = false
-	_current_music.stop()
+	_music_stop_pending = false
+	_stop_music_players()
 	current_music_name = ""
 	if request == _music_request:
 		music_stopped.emit()
 
 
 func fade_out_music(duration: float) -> void:
-	_begin_music_request()
+	var request := _begin_music_request()
 	if _current_music:
-		await _fade_music_to(-80.0, duration)
+		await _fade_music_to(SILENT_MUSIC_GAIN, duration)
+		if request == _music_request:
+			_clear_music_player(_outgoing_music)
 
 
 func fade_in_music(duration: float) -> void:
-	_begin_music_request()
+	var request := _begin_music_request()
 	if _current_music:
-		_current_music.volume_db = -80.0
-		await _fade_music_to(0.0, duration)
+		_current_music.volume_linear = SILENT_MUSIC_GAIN
+		await _fade_to_current_music(request, duration)
+
+
+func _select_music_player(stream: AudioStream) -> void:
+	if not _current_music:
+		_current_music = _create_music_player()
+		return
+	if not _outgoing_music:
+		if _current_music.playing:
+			_outgoing_music = _current_music
+			_current_music = _create_music_player()
+		return
+
+	# Reuse a track that's still playing, or free the quieter player for a third track.
+	if _is_playing_music_stream(_outgoing_music, stream) or (
+		_current_music.playing and (
+			not _outgoing_music.playing
+			or _current_music.volume_linear >= _outgoing_music.volume_linear
+		)
+	):
+		var previous := _current_music
+		_current_music = _outgoing_music
+		_outgoing_music = previous
+
+
+func _create_music_player() -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.bus = &"Music"
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	player.finished.connect(_on_music_finished.bind(player))
+	add_child(player)
+	return player
+
+
+func _is_playing_music_stream(player: AudioStreamPlayer, stream: AudioStream) -> bool:
+	return player != null and player.stream == stream and player.playing
+
+
+func _stop_music_players() -> void:
+	_clear_music_player(_current_music)
+	_clear_music_player(_outgoing_music)
+
+
+func _clear_music_player(player: AudioStreamPlayer) -> void:
+	if player:
+		player.stop()
+		player.stream = null
+
+
+func _fade_to_current_music(request: int, duration: float) -> void:
+	await _fade_music_to(1.0, duration)
+	if request == _music_request:
+		_clear_music_player(_outgoing_music)
 
 
 func _begin_music_request() -> int:
 	_music_request += 1
-	_music_change_pending = false
+	_music_stop_pending = false
 	if _music_fade:
 		var cancelled := _music_fade
 		_music_fade = null
@@ -165,15 +210,17 @@ func _begin_music_request() -> int:
 	return _music_request
 
 
-func _fade_music_to(volume_db: float, duration: float) -> void:
+func _fade_music_to(gain: float, duration: float) -> void:
 	if duration <= 0.0:
-		_current_music.volume_db = volume_db
+		_current_music.volume_linear = gain
 		return
 
 	var fade := MusicFade.new()
-	fade.tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	fade.tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
 	_music_fade = fade
-	fade.tween.tween_property(_current_music, "volume_db", volume_db, duration)
+	fade.tween.tween_property(_current_music, "volume_linear", gain, duration)
+	if _outgoing_music and _outgoing_music.playing:
+		fade.tween.tween_property(_outgoing_music, "volume_linear", SILENT_MUSIC_GAIN, duration)
 	fade.tween.finished.connect(_on_music_fade_finished.bind(fade), CONNECT_ONE_SHOT)
 	await fade.completed
 
@@ -288,7 +335,7 @@ func stop_all_sounds() -> void:
 		for player in pool:
 			_reset_sound_player(player)
 	if _current_music and request == _music_request:
-		_current_music.stop()
+		_stop_music_players()
 		current_music_name = ""
 
 
@@ -393,7 +440,10 @@ func get_current_music_name() -> String:
 
 
 func is_music_playing() -> bool:
-	return _current_music != null and _current_music.playing
+	return (
+		(_current_music != null and _current_music.playing)
+		or (_outgoing_music != null and _outgoing_music.playing)
+	)
 
 
 func _create_sound_player() -> AudioStreamPlayer:
@@ -452,9 +502,13 @@ func _start_sound_player(player: Node, bus: AudioEnums.BusName) -> void:
 	_emit_sound_played(player.stream, bus)
 
 
-func _on_music_finished() -> void:
-	current_music_name = ""
-	music_finished.emit()
+func _on_music_finished(player: AudioStreamPlayer) -> void:
+	player.stream = null
+	if player == _current_music:
+		var request := _music_request
+		current_music_name = ""
+		if request == _music_request:
+			music_finished.emit()
 
 
 func _ensure_config() -> void:
