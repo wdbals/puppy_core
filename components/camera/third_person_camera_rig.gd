@@ -22,6 +22,9 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+
 	if event is InputEventMouseMotion:
 		_target_y_rotation -= event.relative.x * mouse_sensitivity
 		_target_x_rotation -= event.relative.y * mouse_sensitivity
