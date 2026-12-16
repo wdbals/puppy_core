@@ -1,5 +1,5 @@
 extends Node
-## Optional singleton for music, non-spatial effects, and one-shot 2D/3D audio.
+## Optional singleton for music, ambience, non-spatial effects, and one-shot 2D/3D audio.
 
 signal bus_volume_changed(bus_name: AudioEnums.BusName, volume: float)
 signal sound_played(sound_name: String, sound_type: AudioEnums.SoundType)
@@ -15,10 +15,13 @@ class MusicFade:
 
 @export var config: PuppyAudioConfig
 
-const SILENT_MUSIC_GAIN := 0.0001
+const SILENT_GAIN := 0.0001
 
 var _current_music: AudioStreamPlayer
 var _outgoing_music: AudioStreamPlayer
+var _ambience_sources: Dictionary[AudioStreamPlayer, AudioStream] = {}
+var _current_ambience: AudioStreamPlayer
+var _ambience_fade: Tween
 var _sound_players: Array[AudioStreamPlayer] = []
 var _sound_2d_players: Array[AudioStreamPlayer2D] = []
 var _sound_3d_players: Array[AudioStreamPlayer3D] = []
@@ -98,7 +101,7 @@ func play_music(
 		_select_music_player(music_stream)
 		if not _is_playing_music_stream(_current_music, music_stream):
 			_current_music.stream = music_stream
-			_current_music.volume_linear = SILENT_MUSIC_GAIN if fade_duration > 0.0 else 1.0
+			_current_music.volume_linear = SILENT_GAIN if fade_duration > 0.0 else 1.0
 			_current_music.play()
 
 	if fade_duration <= 0.0:
@@ -120,7 +123,7 @@ func stop_music(fade_duration: float = -1.0) -> void:
 
 	if is_music_playing() and fade_duration > 0.0:
 		_music_stop_pending = true
-		await _fade_music_to(SILENT_MUSIC_GAIN, fade_duration)
+		await _fade_music_to(SILENT_GAIN, fade_duration)
 		if request != _music_request:
 			return
 	_music_stop_pending = false
@@ -133,7 +136,7 @@ func stop_music(fade_duration: float = -1.0) -> void:
 func fade_out_music(duration: float) -> void:
 	var request := _begin_music_request()
 	if _current_music:
-		await _fade_music_to(SILENT_MUSIC_GAIN, duration)
+		await _fade_music_to(SILENT_GAIN, duration)
 		if request == _music_request:
 			_clear_music_player(_outgoing_music)
 
@@ -141,7 +144,7 @@ func fade_out_music(duration: float) -> void:
 func fade_in_music(duration: float) -> void:
 	var request := _begin_music_request()
 	if _current_music:
-		_current_music.volume_linear = SILENT_MUSIC_GAIN
+		_current_music.volume_linear = SILENT_GAIN
 		await _fade_to_current_music(request, duration)
 
 
@@ -220,7 +223,7 @@ func _fade_music_to(gain: float, duration: float) -> void:
 	_music_fade = fade
 	fade.tween.tween_property(_current_music, "volume_linear", gain, duration)
 	if _outgoing_music and _outgoing_music.playing:
-		fade.tween.tween_property(_outgoing_music, "volume_linear", SILENT_MUSIC_GAIN, duration)
+		fade.tween.tween_property(_outgoing_music, "volume_linear", SILENT_GAIN, duration)
 	fade.tween.finished.connect(_on_music_fade_finished.bind(fade), CONNECT_ONE_SHOT)
 	await fade.completed
 
@@ -233,6 +236,91 @@ func _on_music_fade_finished(fade: MusicFade) -> void:
 
 func _on_cancelled_fade(fade: MusicFade) -> void:
 	fade.completed.emit()
+
+
+## Crossfades to an ambience track. Ogg Vorbis streams loop automatically.
+## Repeated calls with the current stream keep its playback position.
+func play_ambience(stream: AudioStream, fade_duration: float = -1.0) -> void:
+	if not stream:
+		return
+	var player := _select_ambience_player(stream)
+	if player == _current_ambience and player.playing and _ambience_sources[player] == stream:
+		return
+
+	var started := not player.playing or _ambience_sources[player] != stream
+	if started:
+		var playback_stream := stream
+		if stream is AudioStreamOggVorbis and not stream.loop:
+			var loop_stream := stream.duplicate() as AudioStreamOggVorbis
+			loop_stream.loop = true
+			playback_stream = loop_stream
+		player.stream = playback_stream
+		player.volume_linear = SILENT_GAIN
+		_ambience_sources[player] = stream
+		player.play()
+	_transition_ambience(player, fade_duration)
+	if started:
+		_emit_sound_played(stream, AudioEnums.BusName.AMBIENCE)
+
+
+## Fades out all active ambience tracks. A duration of zero stops them immediately.
+func stop_ambience(fade_duration: float = -1.0) -> void:
+	_transition_ambience(null, fade_duration)
+
+
+func _select_ambience_player(stream: AudioStream) -> AudioStreamPlayer:
+	var quietest: AudioStreamPlayer
+	for player in _ambience_sources:
+		if player.playing and _ambience_sources[player] == stream:
+			return player
+		if not quietest or not player.playing or (
+			quietest.playing and player.volume_linear < quietest.volume_linear
+		):
+			quietest = player
+	if quietest and (not quietest.playing or _ambience_sources.size() == 2):
+		return quietest
+
+	var player := AudioStreamPlayer.new()
+	player.bus = &"Ambience"
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(player)
+	return player
+
+
+func _transition_ambience(target: AudioStreamPlayer, duration: float) -> void:
+	if _ambience_fade:
+		_ambience_fade.kill()
+		_ambience_fade = null
+	_current_ambience = target
+	_ensure_config()
+	if duration < 0.0:
+		duration = config.ambience_fade_duration
+	if duration == 0.0:
+		if target:
+			target.volume_linear = 1.0
+		_finish_ambience_transition()
+		return
+
+	for player in _ambience_sources:
+		if not player.playing:
+			continue
+		if not _ambience_fade:
+			_ambience_fade = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
+		var gain := 1.0 if player == target else SILENT_GAIN
+		_ambience_fade.tween_property(player, "volume_linear", gain, duration)
+	if _ambience_fade:
+		_ambience_fade.finished.connect(_finish_ambience_transition, CONNECT_ONE_SHOT)
+	else:
+		_finish_ambience_transition()
+
+
+func _finish_ambience_transition() -> void:
+	_ambience_fade = null
+	for player in _ambience_sources:
+		if player != _current_ambience:
+			player.stop()
+			player.stream = null
+			_ambience_sources[player] = null
 
 
 ## Plays a non-spatial sound from the reusable player pool. Returns null when full.

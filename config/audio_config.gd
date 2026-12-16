@@ -10,6 +10,7 @@ extends Resource
 ## Maximum number of non-spatial players. The initial pool is clamped to this limit.
 @export_range(1, 128, 1) var sound_pool_limit := 32
 @export_range(0.0, 10.0, 0.05) var music_fade_duration := 1.0
+@export_range(0.0, 10.0, 0.05) var ambience_fade_duration := 2.0
 @export_range(0.0, 1.0, 0.01) var paused_master_volume := 0.45
 
 @export_group("Spatial 2D")

@@ -67,7 +67,7 @@ and controller activation; optional hover and focus streams are supported as wel
 
 ## AudioManager
 
-`AudioManager` handles music, pooled non-spatial effects, one-shot positional audio,
+`AudioManager` handles music, ambience, pooled non-spatial effects, one-shot positional audio,
 and bus volume. It does not depend on any other autoload.
 
 The supplied `res://puppy_core/audio/default_bus_layout.tres` defines the standard
@@ -85,6 +85,21 @@ AudioManager.play_music(theme, "main_theme", 0.5)
 AudioManager.stop_music(0.5)
 AudioManager.fade_in_music(0.5)
 AudioManager.fade_out_music(0.5)
+```
+
+### Ambience
+
+Use one stream per ambience mix. `play_ambience()` automatically loops Ogg Vorbis
+streams and respects their loop offset. For other formats, configure looping on
+the stream. Calling it again with the same active stream keeps its playback position.
+Use `0.0` for an immediate change or omit the duration to use the configured
+default of two seconds. Playback uses the `Ambience` bus across scene changes
+when `AudioManager` is registered as an autoload.
+
+```gdscript
+AudioManager.play_ambience(forest_night)
+AudioManager.play_ambience(cave, 3.0)
+AudioManager.stop_ambience()
 ```
 
 ### Non-spatial effects
