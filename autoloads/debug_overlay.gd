@@ -8,13 +8,13 @@ const FPS_REFRESH_INTERVAL := 0.25
 
 @onready var world_draw: Node2D = $WorldDraw
 @onready var _ui_layer: CanvasLayer = $UILayer
+@onready var _fps_label: Label = $UILayer/Surface/FPSLabel
 @onready var _left_dock: VBoxContainer = $UILayer/Surface/LeftDock/PanelList
 @onready var _right_dock: VBoxContainer = $UILayer/Surface/RightDock/PanelList
 @onready var _floating: Control = $UILayer/Surface/Floating
 @onready var _panel_menu: PopupMenu = $UILayer/PanelMenu
 
 var info_label: Label
-var _fps_label: Label
 var _fps_elapsed := 0.0
 var _panels: Array[OptionsPanel] = []
 var _drag_panel: OptionsPanel
@@ -38,10 +38,6 @@ func _ready() -> void:
 	_panel_menu.id_pressed.connect(_on_panel_menu_pressed)
 	_floating.resized.connect(_clamp_floating_panels)
 	get_window().focus_exited.connect(_stop_drag)
-
-	var performance_panel := add_options_panel("Rendimiento", Placement.LEFT)
-	_fps_label = Label.new()
-	performance_panel.add_content(_fps_label)
 
 
 func _input(event: InputEvent) -> void:
@@ -194,7 +190,7 @@ func _process(delta: float) -> void:
 		return
 
 	_fps_elapsed += delta
-	if _fps_elapsed >= FPS_REFRESH_INTERVAL and _fps_label.is_visible_in_tree():
+	if _fps_elapsed >= FPS_REFRESH_INTERVAL:
 		_update_fps()
 		_fps_elapsed = 0.0
 
