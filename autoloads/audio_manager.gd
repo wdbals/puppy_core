@@ -269,7 +269,7 @@ func stop_ambience(fade_duration: float = -1.0) -> void:
 
 
 func _select_ambience_player(stream: AudioStream) -> AudioStreamPlayer:
-	var quietest: AudioStreamPlayer
+	var quietest: AudioStreamPlayer = null
 	for player in _ambience_sources:
 		if player.playing and _ambience_sources[player] == stream:
 			return player
@@ -554,7 +554,7 @@ func _remove_sound_player(player: Node, pool: Array) -> void:
 
 
 func _find_sound_player(pool: Array, bus: AudioEnums.BusName, limit: int) -> Node:
-	var gameplay_player: Node
+	var gameplay_player: Node = null
 	for player in pool:
 		if player.is_queued_for_deletion():
 			continue
