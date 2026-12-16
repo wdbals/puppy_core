@@ -64,7 +64,7 @@ Each configurable service has an optional typed Resource. A script autoload uses
 the built-in defaults; a project can register a small wrapper scene that assigns
 its own `.tres` resource before the service enters `_ready()`.
 
-The standard audio layout provides `Master`, `SFX`, `UI`, `Music`, and `Voice`.
+The standard audio layout provides `Master`, `SFX`, `UI`, `Music`, `Voice`, and `Ambience`.
 Projects may reference it directly or select their own `AudioBusLayout`.
 
 ## Installation

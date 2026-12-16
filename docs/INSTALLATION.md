@@ -77,7 +77,7 @@ Puppy Core includes a standard audio layout. Point the project setting
 buses/default_bus_layout="res://puppy_core/audio/default_bus_layout.tres"
 ```
 
-This makes `Master`, `SFX`, `UI`, `Music`, and `Voice` available in the editor.
+This makes `Master`, `SFX`, `UI`, `Music`, `Voice`, and `Ambience` available in the editor.
 Games that need custom routing or effects can select a project-owned layout instead.
 The runtime setup only creates missing buses and never overwrites existing bus
 volume or mute state.
@@ -103,7 +103,7 @@ Define the actions used by the game in `Project Settings > Input Map`. The optio
 `InputManager` reads actions that exist when it starts.
 
 `AudioManager.setup_audio_buses()` creates missing `Master`, `SFX`, `UI`, `Music`,
-and `Voice` buses. Projects with custom audio layouts can extend the defaults or
+`Voice`, and `Ambience` buses. Projects with custom audio layouts can extend the defaults or
 use Godot's audio bus layout resource.
 
 ## Verify the installation

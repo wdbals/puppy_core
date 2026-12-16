@@ -7,6 +7,7 @@ enum BusName {
 	MUSIC,
 	VOICE,
 	UI,
+	AMBIENCE,
 }
 
 enum SoundType {

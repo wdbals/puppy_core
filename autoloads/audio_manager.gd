@@ -542,6 +542,7 @@ func _get_bus_name_from_enum(bus: AudioEnums.BusName) -> String:
 		AudioEnums.BusName.MUSIC: return "Music"
 		AudioEnums.BusName.VOICE: return "Voice"
 		AudioEnums.BusName.UI: return "UI"
+		AudioEnums.BusName.AMBIENCE: return "Ambience"
 		_: return "Master"
 
 
@@ -551,4 +552,5 @@ func _get_sound_type_from_bus(bus: AudioEnums.BusName) -> AudioEnums.SoundType:
 		AudioEnums.BusName.UI: return AudioEnums.SoundType.UI
 		AudioEnums.BusName.VOICE: return AudioEnums.SoundType.VOICE
 		AudioEnums.BusName.MUSIC: return AudioEnums.SoundType.MUSIC
+		AudioEnums.BusName.AMBIENCE: return AudioEnums.SoundType.AMBIENT
 		_: return AudioEnums.SoundType.UI

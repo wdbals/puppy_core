@@ -29,5 +29,6 @@ extends Resource
 	&"UI": 0.8,
 	&"Music": 0.6,
 	&"Voice": 0.9,
+	&"Ambience": 0.8,
 }
 @export var fallback_muted_buses: Array[StringName] = []
