@@ -1,8 +1,8 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://c7uxsxclh7ltv"]
 
-[ext_resource type="Script" path="res://puppy_core/components/combat/hurt_box_3d.gd" id="1"]
+[ext_resource type="Script" uid="uid://dnsfks6js0hyn" path="res://puppy_core/components/combat/hurt_box_3d.gd" id="1"]
 
-[node name="HurtBox3D" type="Area3D"]
+[node name="HurtBox3D" type="Area3D" unique_id=1544773819]
 collision_layer = 2
 collision_mask = 2
 monitoring = false

@@ -1,8 +1,9 @@
 # Installation
 
-Puppy Core requires Godot 4.5 or later. Its GDScript APIs use abstract classes and
-methods introduced in Godot 4.5. Add the complete repository to the project, then
-enable only the services the game uses.
+Use Godot 4.8 for projects adopting this revision of Puppy Core.
+`PuppyCoreInfo` declares Godot 4.5 as the minimum for the code, which uses
+GDScript abstract classes and methods introduced in that version. Add the
+complete repository to the project, then enable only the services the game uses.
 
 ## Add the files
 
@@ -21,6 +22,9 @@ git clone --recurse-submodules <game-repository-url>
 
 Keeping Puppy Core at `res://puppy_core/` preserves the paths used throughout this
 documentation.
+
+Keep `.uid` files alongside their scripts and shaders. Puppy Core tracks these
+files so every project using the submodule gets the same `uid://` identifiers.
 
 ## Register optional autoloads
 
