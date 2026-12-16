@@ -1,11 +1,15 @@
 extends Node
 
+const OptionsPanel = preload("res://puppy_core/components/debug/debug_options_panel.gd")
+
 @onready var info_label: Label = $UILayer/MarginContainer/VBoxContainer/InfoLabel
 @onready var world_draw: Node2D = $WorldDraw
+@onready var _options: VBoxContainer = $UILayer/Options/PanelList
 
 var _monitors: Dictionary = {}
 var _draw_requests: Array = []
-var _is_debug_visible: bool = true
+var _is_debug_visible := false
+var _previous_mouse_mode := Input.MOUSE_MODE_CAPTURED
 
 func _ready() -> void:
 	if not OS.is_debug_build():
@@ -13,15 +17,37 @@ func _ready() -> void:
 		return
 		
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	
+	$UILayer.hide()
+	world_draw.hide()
 	world_draw.draw.connect(_on_world_draw)
 
-func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed("toggle_debug"):
-		_is_debug_visible = not _is_debug_visible
-		$UILayer.visible = _is_debug_visible
-		world_draw.visible = _is_debug_visible
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_debug"):
+		_set_debug_visible(not _is_debug_visible)
+		get_viewport().set_input_as_handled()
+
+func _set_debug_visible(enabled: bool) -> void:
+	_is_debug_visible = enabled
+	if enabled:
+		_previous_mouse_mode = Input.mouse_mode
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_update_display()
+	else:
+		Input.mouse_mode = _previous_mouse_mode
+	$UILayer.visible = enabled
+	world_draw.visible = enabled
+
+func _exit_tree() -> void:
+	if _is_debug_visible:
+		Input.mouse_mode = _previous_mouse_mode
 	
+func add_options_panel(title: String) -> OptionsPanel:
+	var panel := OptionsPanel.new()
+	panel.set_title(title)
+	_options.add_child(panel)
+	return panel
+
+func _process(_delta: float) -> void:
 	if _is_debug_visible:
 		world_draw.queue_redraw()
 	
