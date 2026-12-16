@@ -2,32 +2,33 @@
 
 [ext_resource type="Script" uid="uid://cd0h7eo5afibs" path="res://puppy_core/autoloads/debug_overlay.gd" id="1_5cwhq"]
 
-[sub_resource type="LabelSettings" id="LabelSettings_5cwhq"]
-font_size = 10
-
 [node name="DebugOverlay" type="Node" unique_id=40105607]
 script = ExtResource("1_5cwhq")
 
 [node name="UILayer" type="CanvasLayer" parent="." unique_id=1696253244]
-process_mode = 3
 layer = 100
+visible = false
 
-[node name="MarginContainer" type="MarginContainer" parent="UILayer" unique_id=1873096791]
+[node name="Surface" type="Control" parent="UILayer"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 
-[node name="VBoxContainer" type="VBoxContainer" parent="UILayer/MarginContainer" unique_id=901265951]
+[node name="LeftDock" type="ScrollContainer" parent="UILayer/Surface"]
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 248.0
+offset_bottom = -8.0
+
+[node name="PanelList" type="VBoxContainer" parent="UILayer/Surface/LeftDock"]
 layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="InfoLabel" type="Label" parent="UILayer/MarginContainer/VBoxContainer" unique_id=236230838]
-layout_mode = 2
-label_settings = SubResource("LabelSettings_5cwhq")
-
-[node name="Options" type="ScrollContainer" parent="UILayer" unique_id=393176712]
-anchors_preset = 11
+[node name="RightDock" type="ScrollContainer" parent="UILayer/Surface"]
 anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -36,11 +37,23 @@ offset_top = 8.0
 offset_right = -8.0
 offset_bottom = -8.0
 grow_horizontal = 0
-horizontal_scroll_mode = 0
 
-[node name="PanelList" type="VBoxContainer" parent="UILayer/Options" unique_id=1497753937]
+[node name="PanelList" type="VBoxContainer" parent="UILayer/Surface/RightDock"]
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="Floating" type="Control" parent="UILayer/Surface"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PanelMenu" type="PopupMenu" parent="UILayer"]
+auto_translate_mode = 2
+title = "Paneles de depuración"
+
 [node name="WorldDraw" type="Node2D" parent="." unique_id=1113649819]
+visible = false
 z_index = 4096
